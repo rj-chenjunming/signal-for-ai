@@ -11,7 +11,17 @@
   </head>
   <body data-indicator-role="panel" class="panel-body">
     <header class="panel-header">
-      <div class="panel-heading"><div class="panel-eyebrow">AI SIGNAL</div><div class="panel-title">任务一览</div><div id="monitoring-hint">实时关注你的 AI 任务</div></div>
+      <div class="window-heading">
+        <span class="window-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="3">
+            <path d="M4 15v3m6-9v14m6-18v22m6-16v10m6-7v4"/>
+          </svg>
+        </span>
+        <div>
+          <h1>任务一览</h1>
+          <div id="monitoring-hint">实时关注你的 AI 任务</div>
+        </div>
+      </div>
       <div class="panel-header-actions">
         <button class="icon-btn" id="btn-goals" title="打开目标清单" aria-label="打开目标清单">◎</button>
         <button class="pause-btn" id="btn-pause" title="暂停/恢复监控" aria-label="暂停或恢复监控">
@@ -45,6 +55,10 @@
     </main>
 
     <div class="panel-empty" id="panel-empty" hidden>
+      <svg class="empty-art" viewBox="0 0 80 56" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <circle cx="40" cy="28" r="25" opacity=".15"/><circle cx="40" cy="28" r="17" opacity=".4"/>
+        <path d="M5 28h23l6-10 8 20 6-10h26" stroke-linejoin="round" stroke-linecap="round"/>
+      </svg>
       <p class="empty-title">暂无任务</p>
       <p class="empty-hint">
         添加需要关注的 AI 工具，状态会显示在这里。
@@ -53,7 +67,7 @@
     </div>
 
     <footer class="panel-footer">
-      <span id="panel-hint">工具状态尽在一处</span><span class="footer-key">Esc 收起</span>
+      <span id="panel-hint">点击任务切回工具</span><span class="footer-key">Esc 收起</span>
     </footer>
 
     <script src="./shared-ui.js"></script>

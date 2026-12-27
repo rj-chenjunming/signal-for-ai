@@ -5,6 +5,8 @@
 import { opendir, stat } from 'node:fs/promises';
 import { readJsonl, type JsonlCursor } from './jsonl-state';
 import { approvalId, emptyApprovals, reduceApproval, type ApprovalLedger } from './codex-approval';
+import { readWorkActivity, workHome } from './codex-work';
+import { desktopProcessNames } from './process-presence';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { MonitorAdapter, type MonitorContext } from './base';
@@ -79,7 +81,12 @@ export class CodexMonitor extends MonitorAdapter {
   private readonly cursors = new Map<string, JsonlCursor<SessionState>>();
   private approvalCursor?: JsonlCursor<ApprovalLedger>;
   private readonly lostApprovals = new Map<string, number>();
-  constructor(ctx: MonitorContext, private readonly config: CodexMonitorConfig) { super(ctx); }
+  // SPEC-017 的宿主只在确认进程存在时创建这个桌面数据源。
+  private readonly desktop: boolean;
+  constructor(ctx: MonitorContext, private readonly config: CodexMonitorConfig) {
+    super(ctx);
+    this.desktop = desktopProcessNames(ctx.task).length > 0;
+  }
 
   async start(): Promise<void> {
     if (this.isRunning || this.isDisposed) return;
@@ -114,7 +121,12 @@ export class CodexMonitor extends MonitorAdapter {
   private async poll(): Promise<void> {
     try {
       const now = Date.now();
-      const files = await recentFiles(this.config.sessionsDir ?? join(homedir(), '.codex', 'sessions'));
+      const home = this.desktop ? workHome(this.config.sessionsDir) : undefined;
+      const root = this.config.sessionsDir ?? join(homedir(), '.codex', 'sessions');
+      const files = await recentFiles(root).catch((err: NodeJS.ErrnoException) => {
+        if (home && err.code === 'ENOENT' && err.path === root && !this.observedStarts.size) return [];
+        throw err;
+      });
       const paths = new Set(files.map(file => file.path));
       for (const path of this.cursors.keys()) if (!paths.has(path)) this.cursors.delete(path);
       for (const path of this.seenStarts.keys()) if (!paths.has(path)) this.seenStarts.delete(path);
@@ -135,6 +147,7 @@ export class CodexMonitor extends MonitorAdapter {
       const ready = rows.filter(r => r.cursor.publishedState !== undefined);
       let hookMissing = false;
       let hookError = false;
+      let hookLoading = false;
       let approvals = emptyApprovals();
       if (this.config.approvalEventsFile) {
         const pending = [...(this.approvalCursor?.publishedState?.turns.values() ?? [])].filter(t => t.pending.size > 0);
@@ -151,7 +164,8 @@ export class CodexMonitor extends MonitorAdapter {
             const sessionId = (JSON.parse(key) as string[])[0];
             if ((turn && turn.at >= at) || Math.max(approvals.cleared.get(key) ?? 0, approvals.cleared.get(approvalId(sessionId, '*')) ?? 0) >= at) this.lostApprovals.delete(key);
           }
-          hookError = approvals.overflow || (!result.caughtUp && result.cursor.publishedState === undefined);
+          hookLoading = !result.caughtUp && result.cursor.publishedState === undefined;
+          hookError = approvals.overflow || hookLoading;
         } catch (error) {
           if (!this.isRunning) return;
           hookMissing = object(error) && error.code === 'ENOENT';
@@ -184,14 +198,23 @@ export class CodexMonitor extends MonitorAdapter {
       const resolved = ready.some(r => r.state.status === 'idle' || (r.state.status === 'success' && r.state.startedAt !== undefined));
       let status: TaskStatus;
       let message: string;
-      if (hookError || this.lostApprovals.size || expired) { status = 'unknown'; message = 'Codex 授权 Hook 不可读、证据丢失或等待超时'; }
+      if (this.desktop && hookLoading && !this.observedStarts.size && !this.lostApprovals.size && !failed && !uncertain) {
+        status = 'idle'; message = 'Codex 已启动，正在读取授权记录';
+      } else if (hookError || this.lostApprovals.size || expired) { status = 'unknown'; message = 'Codex 授权 Hook 不可读、证据丢失或等待超时'; }
       else if (waiting.length) { status = 'waiting'; message = `${waiting.length} 个 Codex 回合等待授权（工具返回后恢复）`; }
       else if (running.length) { status = 'running'; message = `${running.length} 个 Codex 本地会话执行中`; }
       else if (failed) { status = 'failed'; message = 'Codex 回合终止错误'; }
       else if (uncertain) { status = 'unknown'; message = 'Codex 已观测的回合活动已陈旧或不可读'; }
       else if (completed > this.baselineAt && completed > (this.ctx.ackedCompletionAt?.() ?? 0)) {
         status = 'success'; message = 'Codex 回合完成，点击确认';
-      } else if (resolved) { status = 'idle'; message = 'Codex 本地会话无执行中回合'; }
+      } else if (home) {
+        const terminal = Math.max(this.ctx.ackedCompletionAt?.() ?? 0,
+          ...ready.filter(r => r.state.status === 'success' || r.state.status === 'idle' || r.state.status === 'failed').map(r => r.state.at));
+        const activity = await readWorkActivity(home, now, freshness, terminal);
+        if (!this.isRunning) return;
+        status = activity ? 'running' : 'idle';
+        message = activity ?? 'Codex 已启动，尚未检测到任务活动';
+      } else if (resolved || this.desktop) { status = 'idle'; message = 'Codex 本地会话无执行中回合'; }
       else { status = 'unknown'; message = 'Codex 无可靠本地事件或活动已陈旧'; }
 
       // 两次轮询间完整发生的回合也有明确 start 证据，按真实顺序交给状态机。

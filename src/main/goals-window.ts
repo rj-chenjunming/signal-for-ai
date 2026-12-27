@@ -51,8 +51,8 @@ export class GoalsWindow {
       fullscreenable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      transparent: false,
-      backgroundColor: '#141922',
+      transparent: true,
+      backgroundColor: '#00000000',
       show: false,
       webPreferences: {
         preload: path.join(__dirname, '..', 'preload', 'preload.js'),

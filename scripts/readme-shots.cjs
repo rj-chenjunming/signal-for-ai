@@ -19,19 +19,19 @@ const now = Date.now();
 const TASKS = [
   {
     id: 'dsh-local', name: 'dsh（本地客户端）', toolKind: 'dsh', status: 'running',
-    portLabel: '本地客户端', message: '正在执行：补齐目标清单的导出与排序', startedAt: now - 127000,
+    portLabel: '本地客户端', message: '正在完善目标清单的导出与排序', startedAt: now - 127000,
     durationMs: 127000, paused: false, unread: false,
     availableActions: ['focus_terminal', 'open_log', 'open_dir', 'retry', 'mark_read'],
   },
   {
     id: 'workbuddy', name: 'WorkBuddy 主进程', toolKind: 'workbuddy', status: 'waiting',
-    portLabel: '等待授权', message: '等待确认：写入项目文件', startedAt: now - 30000,
+    portLabel: '等待授权', message: '请求写入项目文件', startedAt: now - 30000,
     durationMs: 30000, paused: false, unread: false,
     availableActions: ['focus_terminal', 'open_log', 'open_dir', 'retry', 'mark_read'],
   },
   {
     id: 'codex', name: 'Codex', toolKind: 'codex', status: 'success',
-    portLabel: '已完成', message: '已完成：3 files changed', startedAt: now - 640000,
+    portLabel: '已完成', message: '已更新 3 个文件', startedAt: now - 640000,
     durationMs: 640000, paused: false, unread: true,
     availableActions: ['focus_terminal', 'open_log', 'open_dir', 'retry', 'mark_read'],
   },
@@ -61,14 +61,14 @@ function snapshot() {
   snap.runningCount = 1;
   snap.counts = { idle: 0, starting: 0, running: 1, waiting: 1, success: 1, failed: 0, unknown: 0 };
   snap.stripMode = true;
-  snap.goalsSummary = { active: 2, done: 1, progress: 40 };
+  snap.goalsSummary = { active: 3, done: 1, progress: 54 };
   return snap;
 }
 
 async function render(role, size, data) {
   fixture = data;
   const win = new BrowserWindow({
-    ...size, show: false, frame: false, transparent: role === 'overlay',
+    ...size, show: false, frame: false, transparent: true, backgroundColor: '#00000000',
     webPreferences: {
       preload: path.join(__dirname, 'ui-render-preload.cjs'),
       contextIsolation: true, nodeIntegration: false, backgroundThrottling: false,
@@ -97,6 +97,21 @@ app.whenReady().then(async () => {
   const snap = snapshot();
 
   await shot('panel', { width: 420, height: 520 }, { dock: 'none', snapshot: snap }, 'panel-current.png');
+
+  const goals = [
+    { title: '优化本地模型推理速度', progress: 72, notes: ['记录首字延迟和生成速度', '对比长短提示词的响应时间'] },
+    { title: '完成桌面任务面板改版', progress: 55, notes: ['整理反馈和截图'] },
+    { title: '整理本周技术笔记', progress: 35, notes: [] },
+    { title: '建立项目基线', progress: 100, notes: [] },
+  ].map(({ title, progress, notes }, i) => ({
+    id: 'goal-' + i, title, progress, status: progress === 100 ? 'done' : 'active',
+    createdAt: now - 86400000, updatedAt: now - i * 3600000,
+    ...(progress === 100 ? { completedAt: now - i * 3600000 } : {}),
+    entries: notes.map((text, j) => ({
+      id: 'entry-' + i + '-' + j, at: now - (i + j) * 3600000, text, kind: 'progress',
+    })),
+  }));
+  await shot('goals', { width: 560, height: 640 }, { goalsView: { goals } }, 'goals-window.png');
 
   const stripSize = resolveCanvasSize(28, 4, 300, 'none', 400, true);
   await shot('overlay', stripSize, { dock: 'none', snapshot: snap }, 'overlay-current.png');

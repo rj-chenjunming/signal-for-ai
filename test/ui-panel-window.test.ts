@@ -9,7 +9,17 @@ vi.mock('electron', () => ({
   },
 }));
 import { PanelWindow } from '../src/main/panel';
+import { GoalsWindow } from '../src/main/goals-window';
 import type { Logger } from '../src/main/logger';
+it('desktop windows expose the desktop behind the renderer', () => {
+  const logger = { info: vi.fn() } as unknown as Logger;
+  for (const WindowClass of [PanelWindow, GoalsWindow]) {
+    new WindowClass({ logger }).show();
+    expect.soft(state.options, WindowClass.name).toMatchObject({
+      transparent: true, backgroundColor: '#00000000', frame: false, resizable: false,
+    });
+  }
+});
 it('panel stays compact and fits a small offset work area', () => {
   const logger = { info: vi.fn() } as unknown as Logger;
   new PanelWindow({ logger }).show();

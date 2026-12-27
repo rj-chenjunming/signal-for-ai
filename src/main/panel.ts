@@ -62,8 +62,8 @@ export class PanelWindow {
       fullscreenable: false,
       skipTaskbar: true,
       alwaysOnTop: true,
-      transparent: false,
-      backgroundColor: '#1F2430',
+      transparent: true,
+      backgroundColor: '#00000000',
       show: false,
       webPreferences: {
         preload: path.join(__dirname, '..', 'preload', 'preload.js'),

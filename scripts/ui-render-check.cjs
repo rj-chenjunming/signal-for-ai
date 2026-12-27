@@ -72,10 +72,78 @@ function goalsFixture() {
 }
 async function page(role, size, data) {
   fixture = data;
-  const win = new BrowserWindow({ ...size, show: false, frame: false, transparent: role === 'overlay', webPreferences: { preload: path.join(__dirname, 'ui-render-preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
+  const win = new BrowserWindow({ ...size, show: false, frame: false, transparent: true, backgroundColor: '#00000000', webPreferences: { preload: path.join(__dirname, 'ui-render-preload.cjs'), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false } });
   await win.loadFile(path.resolve(__dirname, `../dist/renderer/${role}.html`));
   await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   return win;
+}
+async function checkCompactLayout(theme) {
+  nativeTheme.themeSource = theme;
+  const data = snapshot(3);
+  data.tasks.forEach(t => { t.message = '正在整理项目记录'; });
+  const panel = await page('panel', { width: 420, height: 520 }, { snapshot: data });
+  const goals = await page('goals', { width: 560, height: 640 }, { goalsView: goalsFixture() });
+  try {
+    const tasks = await panel.webContents.executeJavaScript(`(() => {
+      const list = document.querySelector('#panel-list');
+      const rows = [...list.querySelectorAll('.task-row')];
+      const rect = el => el.getBoundingClientRect();
+      const scroll = list.scrollHeight > list.clientHeight;
+      const fits = rows.length === 3 && rows.every(row =>
+        rect(row).bottom <= rect(list).bottom && rect(row.querySelector('.primary')).height >= 32);
+      rows[0].querySelector('summary').click();
+      const menu = rect(rows[0].querySelector('.task-menu'));
+      const text = rect(rows[0].querySelector('.task-main'));
+      return { fits, scroll, separate: menu.width > 0 && menu.right <= rect(list).right &&
+        (menu.left >= text.right || menu.top >= text.bottom) };
+    })()`);
+    const entry = await goals.webContents.executeJavaScript(`({
+      header: !!document.querySelector('.goals-header #goals-count'),
+      aligned: document.querySelector('#goal-input').offsetHeight === document.querySelector('#btn-add-goal').offsetHeight,
+    })`);
+    assert.deepEqual({ ...tasks, ...entry }, { fits: true, scroll: false, separate: true, header: true, aligned: true }, theme);
+    results.push({ role: 'compact-layout', theme, ok: true });
+  } finally { panel.destroy(); goals.destroy(); }
+}
+async function checkGlass(theme) {
+  nativeTheme.themeSource = theme;
+  for (const [role, size, data] of [
+    ['panel', { width: 420, height: 520 }, { snapshot: snapshot(3) }],
+    ['goals', { width: 560, height: 640 }, { goalsView: goalsFixture() }],
+    ['overlay', resolveCanvasSize(28, 3, 300, 'none', 400), { dock: 'none', snapshot: snapshot(3) }],
+  ]) {
+    const win = await page(role, size, data);
+    try {
+      const value = await win.webContents.executeJavaScript(`(() => {
+        const surface = getComputedStyle(document.querySelector('.lamp-strip, .panel-body, .goals-body'));
+        const card = document.querySelector('.task-row, .goal');
+        const ctx = document.createElement('canvas').getContext('2d');
+        const alpha = color => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = color;
+          ctx.fillRect(0, 0, 1, 1);
+          return ctx.getImageData(0, 0, 1, 1).data[3] / 255;
+        };
+        return {
+          base: alpha(surface.backgroundColor), card: card && alpha(getComputedStyle(card).backgroundColor),
+          radius: parseFloat(surface.borderRadius), light: surface.backgroundImage,
+          reduced: matchMedia('(prefers-reduced-transparency: reduce), (forced-colors: active)').matches,
+        };
+      })()`);
+      const label = `${role}/${theme}`;
+      // NativeImage on Windows uses BGRA. CSS on body can leak onto the root canvas.
+      const image = await win.webContents.capturePage();
+      assert.equal(image.toBitmap()[3], 0, label + ' opaque corner');
+      if (value.reduced) assert.equal(value.base, 1, label);
+      else {
+        assert.ok(value.base >= .65 && value.base <= .9, `${label}: surface alpha ${value.base}`);
+        assert.match(value.light, /gradient/, label);
+        if (value.card !== null) assert.ok(value.card < 1, label + ' opaque card');
+      }
+      assert.ok(value.radius >= 16, label + ' sharp corners');
+      results.push({ role: 'glass-' + role, theme, ok: true });
+    } finally { win.destroy(); }
+  }
 }
 async function checkOverlay(count, dock, goalsSummary = null) {
   const goalRow = goalsSummary !== null && goalsSummary.active > 0 ? 1 : 0;
@@ -494,6 +562,8 @@ async function checkOverlayJumpFeedback() {
 }
 
 app.whenReady().then(async () => {
+  for (const theme of ['light', 'dark']) await checkCompactLayout(theme);
+  for (const theme of ['light', 'dark']) await checkGlass(theme);
   for (const dock of ['none', 'left', 'right', 'top']) for (const count of [0, 1, 3, 20]) await checkOverlay(count, dock);
   // SPEC-025：目标行（含 0 任务仅目标、以及正常任务数 + 目标行）。
   // SPEC-028：贴边点阵的目标行放最前——用户报的就是这个形态（分隔线弯钩 + 常驻滚动条），

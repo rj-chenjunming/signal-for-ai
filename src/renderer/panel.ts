@@ -158,8 +158,10 @@ function createRow(task: AiTaskState): HTMLElement {
   row.setAttribute('role', 'listitem');
 
   row.innerHTML = `
-    <div class="task-stripe"></div>
-    <div class="task-icon"></div>
+    <div class="task-tool">
+      <div class="task-icon"></div>
+      <div class="task-stripe"></div>
+    </div>
     <div class="task-main">
       <div class="task-line1">
         <span class="task-name"></span>
@@ -222,7 +224,7 @@ function updateRow(row: HTMLElement, task: AiTaskState): void {
   // 状态文案 + 耗时
   const statusLabel = row.querySelector('.task-status-label') as HTMLSpanElement;
   const elapsed = row.querySelector('.task-elapsed') as HTMLSpanElement;
-  statusLabel.style.color = `var(${visual.colorVar})`;
+  statusLabel.style.color = `color-mix(in srgb, var(${visual.colorVar}) 52%, var(--panel-fg))`;
   if (task.status === 'success' || task.status === 'failed') {
     statusLabel.textContent = `${ui.statusLabel(task.status)} · `;
     elapsed.textContent = task.durationMs ? formatDuration(task.durationMs) : '';

@@ -4,6 +4,8 @@
 
 | Spec ID | 文档 | 类型 | 状态 | 备注 |
 | --- | --- | --- | --- | --- |
+| SPEC-045 | [Codex 桌面灰灯与 Work 模式活动](045-codex-desktop-activity.md) | bugfix | verifying | 目标 82/82，988/992，4 项基线失败。桌面日志只读验证通过，待重启验收 |
+| SPEC-044 | [桌面玻璃灯带、任务面板与目标清单](044-desktop-glass.md) | feature（桌面视觉） | verifying | 透明圆角与三行任务布局。临时 Electron 夹具 43/43，目标集成通过；全量 982/986，4 项基线失败。待默认启动与桌面验收 |
 | SPEC-043 | [ZCode 流式思考期不亮蓝灯（输入/part 落库时机修正）](043-zcode-thinking-window.md) | bugfix（状态判定） | done | 探针证实 model_usage 全部完成后才落库、流式输出期间无开放行 → 灯只在工具执行几秒闪蓝。修法：running 增加未收尾输入信号（session_input 晚于最近收尾回合）+ part 活动新鲜度护栏；只查元数据列。Red 1 failed → 20/20、全量 985/985、build/smoke 0；23:56 重启生效。**2026-10-25 用户真机确认通过** |
 | SPEC-042 | [ZCode 点击恢复后 X 无法关闭（单实例接力修复）](042-zcode-close-after-focus.md) | bugfix（回归/交互） | done | 与 SPEC-023 同根因（Win32 SW_MINIMIZE→SW_RESTORE 往返破坏 Electron 关闭）；zcode 窗口目标一律走自身单实例接力（asar 已验证 requestSingleInstanceLock）。Red 10 failed → 焦点族 121/121、全量 982/982、build/smoke 0；23:44 重启到新构建。**2026-10-25 用户真机确认「可以了」** |
 | SPEC-041 | [ZCode 状态接入指示灯（SQLite 只读轮询 + 裸 Z 图标）](041-zcode-monitor.md) | feature（新监控源/显示元数据） | done | 新 `monitor.type: zcode` 只读轮询 `~/.zcode/cli/db/db.sqlite`（子进程 node:sqlite 只取元数据列，不读正文）：开放 model/tool 行判 running、approval pending 判 waiting、收尾回合判 success/failed（cancelled→idle）、确认水位防复亮；`toolKind: 'zcode'` 裸 Z 图标（用户三选一定案）；SPEC-017 闸门加 zcode。Red 16+1+1 → Green 全量 972/972、smoke/check:ui/check:goals 0；黄灯本机 yolo 模式可能不触发（预期，逻辑已备）。**2026-10-25 用户真机确认「可以了」**；验收中发现的点击恢复缺陷转 SPEC-042 |
